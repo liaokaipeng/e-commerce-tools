@@ -109,6 +109,7 @@ onMounted(() => {
           :cancellable="false"
           :progress="exporting ? progress : null"
           tip="导出按店铺逐个进行，文件保存到上方设置的目录。"
+          @run="doExport"
         >
           <template #extra-actions>
             <el-button size="large" @click="clearAll">清空选择</el-button>
