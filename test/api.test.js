@@ -25,6 +25,12 @@ async function rawPost(urlPath, raw) {
   return { status: r.status, text, get json() { return JSON.parse(text); } };
 }
 
+// 本地日期 YYYY-MM-DD（运行日志按本地日期切文件）
+function localYmd() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 // 批量任务两模块共用的「未选店铺 400」断言族（preview + run 各一条，不减断言）
 async function expectBatch400(prefix) {
   const p = await req('POST', `${prefix}/preview`, { shopIds: [] });
@@ -76,6 +82,31 @@ async function run() {
     {
       const r = await req('POST', '/api/open-dir', {});
       t('POST /api/open-dir 空目录返回 400', r.status === 400, `status=${r.status}`);
+    }
+
+    console.log('  -- 运行日志 API --');
+    {
+      const r = await req('POST', '/api/oplog', { events: [{ page: '/test/', action: 'click', target: '测试按钮' }] });
+      const j = r.json;
+      t('POST /api/oplog 返回 accepted=1', r.status === 200 && j.ok === true && j.accepted === 1, r.text);
+    }
+    {
+      const r = await req('GET', '/api/logs/dates');
+      const j = r.json;
+      t('GET /api/logs/dates 含今天', r.status === 200 && j.ok === true && Array.isArray(j.dates) && j.dates.includes(localYmd()), r.text.slice(0, 200));
+    }
+    {
+      const r = await req('GET', `/api/logs?date=${localYmd()}&tail=200`);
+      const j = r.json;
+      const lines = Array.isArray(j.lines) ? j.lines : [];
+      t('GET /api/logs 返回日志行', r.status === 200 && j.ok === true && lines.length > 0, r.text.slice(0, 200));
+      t('日志含接口请求记录（/api/tiktok/status）', lines.some((l) => l.kind === 'api' && l.path === '/api/tiktok/status'));
+      t('日志含前端操作记录', lines.some((l) => l.kind === 'ui' && l.action === 'click' && l.target === '测试按钮'));
+      t('日志含页面打开记录', lines.some((l) => l.kind === 'page' && l.path === '/bidding/'));
+    }
+    {
+      const r = await req('GET', '/api/logs?date=' + encodeURIComponent('../../etc/passwd'));
+      t('GET /api/logs 非法日期返回 400', r.status === 400, `status=${r.status}`);
     }
 
     console.log('  -- 工具默认目录设置 API --');

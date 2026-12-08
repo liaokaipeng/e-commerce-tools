@@ -14,8 +14,9 @@
 // main.js 只负责「路由注册 + 静态服务 + 服务启动」，业务路由与 SSE 由各模块 register 提供。
 const http = require('http');
 const path = require('path');
-const { sendJson, serveStatic, createDispatcher } = require('./lib/http-utils');
+const { sendJson, serveStatic, createDispatcher, isPageEntry } = require('./lib/http-utils');
 const { applyCors } = require('./lib/cors');
+const oplog = require('./lib/oplog');
 const version = require('./lib/version');
 const tiktok = require('./tiktok');
 const bidding = require('./bidding');
@@ -29,6 +30,7 @@ const cache = require('./cache');
 const update = require('./update');
 const routesSettings = require('./routes/settings');
 const routesBrowse = require('./routes/browse');
+const routesLogs = require('./routes/logs');
 
 const { LISTEN_PORT: PORT, CALLBACK_PORT } = require('./lib/config');
 // 前端为 Vite 构建产物（frontend/dist），由 main.js 托管
@@ -59,6 +61,8 @@ update.register({ get, post });
 // 工具默认目录设置（/api/settings）与目录浏览（/api/browse）分别由 routes/ 下单一职责模块注册
 routesSettings.register({ get, post });
 routesBrowse.register({ get, post });
+// 运行日志：前端操作上报（/api/oplog）与日志查看（/api/logs*）
+routesLogs.register({ get, post });
 
 // ============ HTTP 服务 ============
 // CORS 白名单判定与请求头处理见 lib/cors.js（本机来源放行、外部来源 403）。
@@ -68,6 +72,7 @@ routesBrowse.register({ get, post });
 const dispatch = createDispatcher(routes, (e, method, pathname) => {
   // 仅记录方法与路径 + 错误信息，不打印请求体（防凭证泄漏）
   console.error(`[路由错误] ${method} ${pathname}: ${e && e.message ? e.message : e}`);
+  oplog.error({ scope: 'route', method, path: pathname, message: e && e.message ? e.message : String(e), stack: e && e.stack });
 });
 
 // 只有直接运行 main.js（node server/main.js / 启动.bat）才监听端口；被 require 时不启动服务。
@@ -80,6 +85,13 @@ const server = http.createServer((req, res) => {
 
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const urlPath = url.pathname;
+
+  // 操作日志：接口请求（排除日志查看器自身的轮询/上报，避免自我放大）与页面打开
+  if (urlPath.startsWith('/api/') && !oplog.isIgnoredPath(urlPath)) {
+    oplog.traceRequest(req, res, url);
+  } else if (req.method === 'GET' && isPageEntry(urlPath)) {
+    oplog.page({ path: urlPath, query: Object.fromEntries(url.searchParams), referer: req.headers.referer || '' });
+  }
 
   if (dispatch(req, res, url)) return;
 
@@ -114,6 +126,9 @@ if (isMain) {
     console.log('  - 开放平台：录入 App 后生成授权链接登录（回调 redirect 后台与本工具填一致，默认 https://example.com/，授权后粘贴回调链接完成）');
     console.log('  - 监控大屏：开放平台授权店铺后自动巡检采集，/monitor/ 查看三级告警大屏');
     console.log('  扩展安装：edge://extensions → 开发人员模式 → 加载解压缩的扩展');
+
+    // 操作日志：记录本次启动（版本 / 进程 / 端口），便于把日志与进程对应起来
+    oplog.server({ event: 'start', version: version.currentVersion(), pid: process.pid, port: PORT });
 
     // 启动后自动检查更新（清单未配置时不产生定时器）
     update.startAutoCheck();

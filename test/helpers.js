@@ -105,9 +105,17 @@ function startServer() {
   const openapiTestFile = path.join(os.tmpdir(), `kp_openapi_session_${process.pid}_${Date.now()}.json`);
   // 监控数据目录同样隔离到临时目录（调度器在测试环境无 App 配置时空转，不会写文件）
   const monitorTestDir = path.join(os.tmpdir(), `kp_monitor_data_${process.pid}_${Date.now()}`);
+  // 操作日志目录隔离到临时目录，避免接口测试写进用户真实 server/data/logs
+  const logTestDir = path.join(os.tmpdir(), `kp_oplog_${process.pid}_${Date.now()}`);
   const child = spawn(process.execPath, ['server/main.js'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(PORT), OPENAPI_SESSION_FILE: openapiTestFile, MONITOR_DATA_DIR: monitorTestDir },
+    env: {
+      ...process.env,
+      PORT: String(PORT),
+      OPENAPI_SESSION_FILE: openapiTestFile,
+      MONITOR_DATA_DIR: monitorTestDir,
+      KP_LOG_DIR: logTestDir,
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let childErr = '';
@@ -137,6 +145,7 @@ function startServer() {
       else removeFile(settingsFile);
       removeFile(openapiTestFile);
       try { fs.rmSync(monitorTestDir, { recursive: true, force: true }); } catch { /* 忽略 */ }
+      try { fs.rmSync(logTestDir, { recursive: true, force: true }); } catch { /* 忽略 */ }
     },
   };
 }

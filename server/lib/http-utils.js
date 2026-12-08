@@ -77,13 +77,33 @@ function sse(res, extraHeaders = {}) {
   };
 }
 
-/** 读取请求体（默认上限 2MB）：按字节计数，超限直接拒绝而非静默截断 */
+// 请求体旁路副本上限（字节）：供操作日志记录请求内容，避免为日志额外消费请求流
+const BODY_PREVIEW_BYTES = 32 * 1024;
+
+/**
+ * 读取请求体（默认上限 2MB）：按字节计数，超限直接拒绝而非静默截断。
+ * 同时把前 32KB 暂存到 req._bodyPreview，供 lib/oplog 的接口日志读取——
+ * 日志模块不能自己监听 req 的 data（会提前把流切到 flowing 模式，
+ * 导致路由后注册的监听器拿不到已经发出的数据，表现为业务接口收到空 body）。
+ */
 function readBody(req, maxBytes = BODY_MAX_BYTES) {
   return new Promise((resolve, reject) => {
     const chunks = [];
+    const preview = [];
     let size = 0;
+    let previewSize = 0;
+    let previewTruncated = false;
     let done = false;
     req.on('data', (c) => {
+      if (previewSize < BODY_PREVIEW_BYTES) {
+        const remain = BODY_PREVIEW_BYTES - previewSize;
+        const part = c.length > remain ? c.slice(0, remain) : c;
+        preview.push(part);
+        previewSize += part.length;
+        if (c.length > remain) previewTruncated = true;
+      } else {
+        previewTruncated = true;
+      }
       size += c.length;
       if (size > maxBytes) {
         done = true;
@@ -93,7 +113,11 @@ function readBody(req, maxBytes = BODY_MAX_BYTES) {
       }
       chunks.push(c);
     });
-    req.on('end', () => { if (!done) resolve(Buffer.concat(chunks).toString('utf8')); });
+    req.on('end', () => {
+      req._bodyPreview = Buffer.concat(preview);
+      req._bodyPreviewTruncated = previewTruncated;
+      if (!done) resolve(Buffer.concat(chunks).toString('utf8'));
+    });
     req.on('error', (e) => { if (!done) { done = true; reject(e); } });
   });
 }
@@ -174,4 +198,9 @@ function serveStatic(res, urlPath, publicDir) {
   });
 }
 
-module.exports = { sendJson, createDispatcher, sse, readBody, parseJsonText, readJsonBodySoft, jsonAction, serveStatic };
+/** 是否为页面入口（门户 / 工具页 HTML），供操作日志区分「页面打开」与静态资源 */
+function isPageEntry(pathname) {
+  return Object.prototype.hasOwnProperty.call(DIR_INDEX, pathname) || /\.html$/i.test(pathname);
+}
+
+module.exports = { sendJson, createDispatcher, sse, readBody, parseJsonText, readJsonBodySoft, jsonAction, serveStatic, isPageEntry };

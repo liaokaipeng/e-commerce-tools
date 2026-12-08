@@ -21,6 +21,7 @@ const modules = [
   require('./unit/return-whs.test'),
   require('./unit/openapi.test'),
   require('./unit/shared-layer.test'),
+  require('./unit/oplog.test'),
   require('./unit/http.test'),
   require('./unit/monitor.test'),
   require('./unit/monitor-engine.test'),

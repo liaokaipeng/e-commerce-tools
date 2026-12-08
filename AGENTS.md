@@ -39,7 +39,7 @@
 
 - 后端一律 **CommonJS**（`require`/`module.exports`）；前端 **Vue3 SFC**。改代码时保持文件原有风格，不混用。
 - **后端不新增运行时依赖**（现仅 `exceljs` / `https-proxy-agent` / `socks-proxy-agent`）；前端现为 `vue` / `element-plus` / `@element-plus/icons-vue` / `vite` / `echarts`（监控大屏折线图，按需引入）。
-- **共享层必须复用，不许各写一份**：会话/请求层 `lib/shopee-session.js`、JSON body `lib/http-utils.js`、端口 `lib/config.js`、长任务 `lib/jobs.js`、重试 `lib/retry.js`、导出落盘 `lib/export-utils.js`、统一出站 `lib/http.js`；前端对应 `bootstrap.js` / `composables/`（跨页共享）/ `components/` / `utils/`（纯函数）/ `styles/base.css`，页面专属 composable 与子组件放各自页面目录。**各函数语义与「为什么不能绕过」见 [docs/架构.md](docs/架构.md) §3–§4，改前先读那一节。**
+- **共享层必须复用，不许各写一份**：会话/请求层 `lib/shopee-session.js`、JSON body `lib/http-utils.js`、端口 `lib/config.js`、长任务 `lib/jobs.js`、重试 `lib/retry.js`、导出落盘 `lib/export-utils.js`、统一出站 `lib/http.js`、操作日志 `lib/oplog.js`；前端对应 `bootstrap.js` / `composables/`（跨页共享）/ `components/` / `utils/`（纯函数）/ `styles/base.css`，页面专属 composable 与子组件放各自页面目录。**各函数语义与「为什么不能绕过」见 [docs/架构.md](docs/架构.md) §3–§4，改前先读那一节。**
 - **样式一律取设计令牌，不写死颜色与尺寸**：浅色取 `styles/base.css` 的 `:root`，深色取 `monitor/monitor.css` 的 `--d-*`；两个硬约束（深色令牌必须挂 `html`、ECharts 文字色在 `monitor/trend-chart.js`）见 [docs/架构.md](docs/架构.md) §4。
 - **CORS 是本机白名单**（`main.js` 的 `isAllowedOrigin`），**不要退回 `Access-Control-Allow-Origin: *`**。
 - 改前端 `src` 后必须 `vite build` 重建 `frontend/dist`（gitignored 产物）；新增共享模块后逐个确认调用方已 `require`（`grep -n "require('./lib/xxx')" server/*.js`），遗忘表现为路由 500。
@@ -52,6 +52,7 @@
 - **开放平台**：**刷新一律按店铺 `shop_id` 逐店进行（`ensureFresh` / `refreshShopNow`），绝不用 `merchant_id` 整组刷**——官方要求 shop_id / merchant_id「必须分别刷新」，实测 merchant_id 刷出来的是商户级 token，调店铺级接口报 `invalid_acceess_token`，会把「状态显示有效」的店铺刷成全部不可用；官方功能统一经 `callOpenApi`，不自行拼签名。详见 [docs/开放平台链路.md](docs/开放平台链路.md) §3。
 - **重点店铺筛选**：开放平台页勾选「重点店铺」后，**监控大屏采集与 shopee_skill 只作用于重点店铺**（一个都没勾选时回落为全部已授权店铺，不是硬性开关）；判定源唯一在 `server/openapi/store` 的 `getImportantIds`，改大屏注册表或 CLI 取店范围必须复用它，否则两边范围会漂移。各工具页「选择店铺」下拉不受该筛选影响。详见 [docs/开放平台链路.md](docs/开放平台链路.md) §4。
 - **监控大屏**：金额阈值一律按人民币配置与比较；规则阈值「留空 = 该级别不触发」必须用 `null` 传递（前端空值转 `null`，否则默认阈值会「复活」）；系统自检告警同样受规则 `enabled` 约束。详见 [docs/监控大屏实现.md](docs/监控大屏实现.md) §4。
+- **操作日志**：用户操作与接口请求统一经 `lib/oplog.js` 落盘到 `server/data/logs/`（按天滚动、保留 7 天），凭证/密钥字段强制打码、`/api/cookie` 与 `/api/creds` 不记请求体；**不要在业务模块里另写日志文件**，也不要自行监听 `req` 的 `data`（会抢走请求体，请求体副本由 `readBody` 暂存）。详见 [docs/架构.md](docs/架构.md) §3。
 - **开放平台接口报参数错误时**（error_param / 格式错 / Wrong sign / error_unknown）：网关报错文案经常是误导性的，**先查 `docs/shopee_api_doc/` 核对参数名与必填项，再用最小参数组合逐变体验证**，不要按字面改——完整排查顺序见 [docs/开发指南.md](docs/开发指南.md) §5.1。
 - **版本与自更新**：`server/data/`（真实店铺授权）**绝不能进发布包，也绝不能被一键更新覆盖**；更新只按 `server/update.js` 的 `COPY_ITEMS` 白名单覆盖，落盘后需重启才生效——网页一键更新会自动调 `POST /api/update/restart` 拉起重启（结束旧实例的逻辑只在 `启动.bat`，`restart.js` 不重复实现）。流程与约束见 [docs/架构.md](docs/架构.md) §1.3。
 - **发布打包（`npm run pack`）**：zip 必须**显式列出顶层条目**（传 `.` 会让资源管理器显示为空包）并带 **`--options hdrcharset=UTF-8`**（否则中文文件名按本机代码页 GBK 写入且不置标志位，在 Linux / macOS / 英文 Windows 解压全是乱码）。`pack.js` 已内置这两点并在打包后自检编码，**看到「⚠ 编码」警告不要发布**。详见 [docs/GitHub提交与发布指南.md](docs/GitHub提交与发布指南.md) §3.2、§3.6。

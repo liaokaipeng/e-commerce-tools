@@ -184,6 +184,18 @@ nav a.active small { color: var(--p-on-brand-dim); }
 .ver-warn { color: var(--warning-bright); }
 .ver-dim { color: var(--d-text-5); }
 
+/* ---- 侧栏底部：运行日志入口（复用 ver-card 的行结构） ---- */
+.log-card {
+  flex: none;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--d-surface-2);
+  border: 1px solid var(--d-border-2);
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.log-card:hover { background: var(--d-surface-3); border-color: var(--d-border-3); }
+
 /* ============ 内容区：iframe 常驻槽位 ============ */
 .frame-wrap { flex: 1; position: relative; overflow: hidden; }
 .frame-slot {
@@ -256,7 +268,7 @@ nav a.active small { color: var(--p-on-brand-dim); }
   nav a { padding: 10px; justify-content: center; }
   .nav-text, .g-label { display: none; }
   nav a.active::before { display: none; }
-  .ver-card { padding: 8px 6px; }
+  .ver-card, .log-card { padding: 8px 6px; }
   .ver-label, .ver-status { display: none; }
   .ver-row { justify-content: center; }
   .ver-text { font-size: 10px; }

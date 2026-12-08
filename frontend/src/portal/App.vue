@@ -5,12 +5,14 @@ import { usePortalTabs } from './usePortalTabs.js';
 import { useAppUpdate } from './useAppUpdate.js';
 import { GROUP_ORDER } from './tabs.js';
 import UpdateDrawer from './UpdateDrawer.vue';
+import RunLogDrawer from './RunLogDrawer.vue';
 
 // 各工具各用一个 iframe，首次访问（或侧栏 hover 预载）时加载并常驻 DOM。
 // 切换 Tab 只改变透明度，不重新加载页面，从而保留各 Tab 状态；
 // iframe 未触发 load 前显示骨架占位，消除首次切换的白屏。
 const { tabs, active, show, isActive, iframeSrc, ready, markReady, preload } = usePortalTabs();
 const { ver, upd, updateDrawer, checking, applying, steps, doneInfo, restarting, staleBackend, checkUpdate, applyUpdate, openUpdate, downloadPackage } = useAppUpdate();
+const logDrawer = ref(false);
 
 // ---------- 侧栏 hover 意图预载：悬停 600ms 才赋 src，划过不触发加载 ----------
 // （preload 内部自带「已加载则跳过」守卫，这里只需挡掉已就绪的 Tab）
@@ -70,6 +72,13 @@ onUnmounted(() => { for (const t of hoverTimers.values()) clearTimeout(t); });
           <span v-else class="ver-dim">点击查看版本与更新</span>
         </div>
       </div>
+      <div class="log-card" title="运行日志" @click="logDrawer = true">
+        <div class="ver-row">
+          <span class="ver-label">运行日志</span>
+          <span class="ver-text">查看</span>
+        </div>
+        <div class="ver-status"><span class="ver-dim">点击查看操作日志</span></div>
+      </div>
     </aside>
     <div class="frame-wrap">
       <div v-for="t in tabs" :key="t.key" class="frame-slot" :class="{ active: isActive(t.key) }">
@@ -97,6 +106,7 @@ onUnmounted(() => { for (const t of hoverTimers.values()) clearTimeout(t); });
       @apply="applyUpdate"
       @download="downloadPackage"
     />
+    <RunLogDrawer v-model:open="logDrawer" />
   </div>
 </template>
 

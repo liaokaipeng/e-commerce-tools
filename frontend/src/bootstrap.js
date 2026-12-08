@@ -4,8 +4,10 @@
 import { createApp } from 'vue';
 import ElementPlus from 'element-plus';
 import 'element-plus/dist/index.css';
+import { installActionLog } from './composables/useActionLog.js';
 
-/** 创建应用并挂载到 #app（Element Plus 已全局注册） */
+/** 创建应用并挂载到 #app（Element Plus 已全局注册）；同时安装全局操作埋点 */
 export function mount(App) {
+  installActionLog();
   return createApp(App).use(ElementPlus).mount('#app');
 }
