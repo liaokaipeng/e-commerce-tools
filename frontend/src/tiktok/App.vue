@@ -78,6 +78,7 @@ onMounted(() => {
           :cancellable="false"
           :progress="downloading && progress.show ? { done: progress.done, total: progress.total, fail: progress.fail } : null"
           tip="下载逐条进行，保存到上方设置的目录；大陆网络需保持代理开启。"
+          @run="startDownload"
         >
           <template #extra-actions>
             <el-button v-if="downloading" size="large" type="danger" plain @click="stopDownload">停止下载</el-button>
