@@ -55,16 +55,21 @@ async function doExport() {
         log(`▶ ${ev.name}（${ev.shopId}）导出中…`, 'info');
       } else if (ev.type === 'done') {
         if (ev.ok) {
-          log(`✓ ${ev.name}（${ev.shopId}）导出成功：${ev.rows} 条 → ${ev.file}`, 'ok');
+          log(`✓ ${ev.name}（${ev.shopId}）抓取成功：${ev.rows} 条`, 'ok');
         } else {
           log(`✕ ${ev.name}（${ev.shopId}）失败：${ev.msg}`, 'err');
           progress.value.fail += 1;
         }
         progress.value.done += 1;
       } else if (ev.type === 'summary') {
-        log(`完成：成功 ${ev.success} / 失败 ${ev.failed} / 共 ${ev.total} 个店铺。`, 'info');
-        if (ev.failed) ElMessage.warning(`导出完成，${ev.failed} 个店铺失败，详见日志`);
-        else ElMessage.success('导出完成');
+        if (ev.file) {
+          log(`完成：成功 ${ev.success} / 失败 ${ev.failed} / 共 ${ev.total} 个店铺，合计 ${ev.rows} 条 → ${ev.file}`, 'info');
+          if (ev.failed) ElMessage.warning(`导出完成，${ev.failed} 个店铺失败，详见日志`);
+          else ElMessage.success('导出完成');
+        } else {
+          log(`完成：成功 ${ev.success} / 失败 ${ev.failed} / 共 ${ev.total} 个店铺，${ev.msg || '未生成文件'}`, 'err');
+          ElMessage.error(ev.msg || '导出失败，详见日志');
+        }
       } else if (ev.type === 'fatal') {
         log(ev.msg, 'err');
       }
@@ -108,7 +113,7 @@ onMounted(() => {
           :pausable="false"
           :cancellable="false"
           :progress="exporting ? progress : null"
-          tip="导出按店铺逐个进行，文件保存到上方设置的目录。"
+          tip="逐店抓取后合并保存为一个 Excel（单 sheet，首列为店铺ID）到上方设置的目录。"
           @run="doExport"
         >
           <template #extra-actions>
